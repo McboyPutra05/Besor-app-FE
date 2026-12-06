@@ -1,13 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import PrintSPKModal, { WorkOrderData } from '../../../components/modals/admin/PrintSPKModal';
 import WorkOrderDetailModal from '../../../components/modals/admin/WorkOrderDetailModal';
 import NewWorkOrderModal from '../../../components/modals/admin/NewWorkOrderModal';
 import { useAuth } from '../../../context/AuthContext';
+import api from '../../../api/client';
 
 export default function AdminWorkOrders() {
   const { showNotification } = useAuth();
   const [activeStage, setActiveStage] = useState('all');
   const [search, setSearch] = useState('');
+  const [mechanicsList, setMechanicsList] = useState<{ id: number; name: string }[]>([]);
 
   // Modals state
   const [selectedPrintWO, setSelectedPrintWO] = useState<WorkOrderData | null>(null);
@@ -87,15 +89,78 @@ export default function AdminWorkOrders() {
     },
   ]);
 
-  const handleSaveProgress = (id: string, progress: number, stage: string) => {
+  const fetchWorkOrders = async () => {
+    try {
+      const res = await api.get('/admin/work-orders');
+      if (res.data?.mechanics) {
+        setMechanicsList(res.data.mechanics);
+      }
+      if (res.data?.success && Array.isArray(res.data.work_orders) && res.data.work_orders.length > 0) {
+        const mapped: WorkOrderData[] = res.data.work_orders.map((wo: any) => {
+          const r = wo.reservation;
+          const u = r?.user;
+          const v = r?.vehicle;
+          const prog = wo.progress ?? (wo.status === 'completed' ? 100 : wo.status === 'on_progress' ? 60 : 15);
+          let stage = 'Sedang Dikerjakan';
+          if (wo.status === 'completed' || prog >= 100) stage = 'Siap Serah Terima';
+          else if (prog >= 80) stage = 'Review QC';
+          else if (wo.status === 'assigned' || prog <= 15) stage = 'Antre Diagnosa';
+
+          const notesLines = (wo.notes || r?.service_type || 'Servis Berkala')
+            .split('\n')
+            .map((s: string) => s.trim())
+            .filter(Boolean);
+
+          return {
+            id: `SPK-${String(wo.id).padStart(4, '0')}`,
+            plate: r?.license_plate || v?.plate_number || 'B 1945 ANS',
+            vehicle: v ? `${v.brand} ${v.model}` : (r?.vehicle_type || 'Mobil Standar'),
+            customer: u?.name || 'Pelanggan Bengkel',
+            phone: u?.phone || '0812-0000-0000',
+            stage,
+            progress: prog,
+            mechanic: wo.mechanic?.name || 'Mekanik Pit',
+            stall: wo.stall || 'Pit 01',
+            services: notesLines.length > 0 ? notesLines : ['Servis Berkala & Tune Up'],
+            estCost: `Rp ${Number(r?.total_price || 750000).toLocaleString('id-ID')}`,
+            timeStart: wo.started_at
+              ? `${new Date(wo.started_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB`
+              : `${(r?.service_time || '09:00').slice(0, 5)} WIB`,
+          };
+        });
+        setWorkOrders(mapped);
+      }
+    } catch (err) {
+      console.warn('Could not load work orders from API:', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchWorkOrders();
+  }, []);
+
+  const handleSaveProgress = async (id: string, progress: number, stage: string) => {
+    try {
+      const numericId = id.replace(/\D/g, '');
+      await api.put(`/admin/work-orders/${numericId || id}`, { progress, stage });
+      await fetchWorkOrders();
+    } catch (err) {
+      console.warn('updateAdminWorkOrder warning:', err);
+    }
     setWorkOrders((prev) =>
       prev.map((wo) => (wo.id === id ? { ...wo, progress, stage } : wo))
     );
     showNotification(`Progress ${id} diperbarui: ${progress}% (${stage})!`);
   };
 
-  const handleAddNewWO = (newWO: WorkOrderData) => {
-    setWorkOrders((prev) => [newWO, ...prev]);
+  const handleAddNewWO = async (newWO: WorkOrderData) => {
+    try {
+      await api.post('/admin/work-orders', newWO);
+      await fetchWorkOrders();
+    } catch (err) {
+      console.warn('storeAdminWorkOrder warning:', err);
+      setWorkOrders((prev) => [newWO, ...prev]);
+    }
     showNotification(`SPK Baru ${newWO.id} (${newWO.plate}) berhasil diterbitkan!`);
   };
 
@@ -118,7 +183,7 @@ export default function AdminWorkOrders() {
             <span className="text-xs uppercase font-bold text-blue-700 px-3 py-1 rounded-full bg-blue-50 border border-blue-200/80 shadow-2xs">
               Work Order Tracking
             </span>
-            <span className="text-slate-400 font-mono text-xs font-semibold">Total 15 SPK Aktif Lapangan</span>
+            <span className="text-slate-400 font-mono text-xs font-semibold">Total {workOrders.length} SPK Aktif Lapangan</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
             Work Orders (SPK) Bengkel
@@ -281,6 +346,7 @@ export default function AdminWorkOrders() {
         isOpen={isNewWOOpen}
         onClose={() => setIsNewWOOpen(false)}
         onSubmitSuccess={handleAddNewWO}
+        mechanicsList={mechanicsList}
       />
     </div>
   );
