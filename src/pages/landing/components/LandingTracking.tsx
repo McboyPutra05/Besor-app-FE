@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
+import api from '../../../api/client';
 
 export default function LandingTracking() {
   const [trackPlate, setTrackPlate] = useState('B 1945 ANS');
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [trackResult, setTrackResult] = useState<{
     plate: string;
     vehicle: string;
@@ -22,19 +25,22 @@ export default function LandingTracking() {
     eta: 'Hari ini, 14:30 WIB',
   });
 
-  const handleTrackSubmit = (e: React.FormEvent) => {
+  const handleTrackSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!trackPlate.trim()) return;
-    setTrackResult({
-      plate: trackPlate.toUpperCase(),
-      vehicle: 'Unit Servis Terdaftar (Bengkel Ansor)',
-      bay: 'PIT-BAY-02 (Lift B)',
-      service: 'Servis Berkala & General Checkup',
-      progress: 68,
-      stage: 'Pembersihan Throttle Body & Kalibrasi ECU',
-      mechanic: 'Sugeng H. (Senior Specialist)',
-      eta: 'Hari ini, 15:15 WIB',
-    });
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await api.get(`/tracking?plate=${encodeURIComponent(trackPlate.trim())}`);
+      if (res.data?.success && res.data?.tracking) {
+        setTrackResult(res.data.tracking);
+      }
+    } catch (err: any) {
+      setErrorMsg(err.response?.data?.message || `Data servis untuk pelat ${trackPlate.toUpperCase()} belum ditemukan.`);
+      setTrackResult(null);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -68,12 +74,19 @@ export default function LandingTracking() {
           </div>
           <button
             type="submit"
-            className="h-12 px-6 bg-primary-container hover:bg-primary text-on-primary font-bold rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md shadow-primary/20"
+            disabled={loading}
+            className="h-12 px-6 bg-primary-container hover:bg-primary disabled:opacity-60 text-on-primary font-bold rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md shadow-primary/20"
           >
             <span className="material-symbols-outlined text-[20px]">search</span>
-            <span>Lacak Unit</span>
+            <span>{loading ? 'Melacak...' : 'Lacak Unit'}</span>
           </button>
         </form>
+
+        {errorMsg && (
+          <div className="max-w-xl mx-auto w-full p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold text-center">
+            {errorMsg}
+          </div>
+        )}
 
         {trackResult && (
           <div className="bg-surface-container-lowest rounded-2xl p-6 shadow-md border border-outline-variant/30 space-y-4 animate-in fade-in">
