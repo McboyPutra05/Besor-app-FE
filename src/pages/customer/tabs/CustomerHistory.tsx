@@ -113,7 +113,7 @@ export default function CustomerHistory({ refreshKey }: CustomerHistoryProps = {
     const loadHistory = async () => {
       try {
         const res = await api.get(`/customer/reservations${user?.id ? `?user_id=${user.id}` : ''}`);
-        if (res.data?.reservations && res.data.reservations.length > 0) {
+        if (res.data?.success && Array.isArray(res.data.reservations)) {
           const mapped: ServiceRecord[] = res.data.reservations.map((r: any) => {
             const isCompleted = r.status === 'completed';
             const vName = r.vehicle ? `${r.vehicle.brand} ${r.vehicle.model}` : (r.vehicle_type || 'Kendaraan');
