@@ -151,7 +151,7 @@ export default function CustomerPortal() {
                     Gold
                   </Badge>
                 </div>
-                <span className="text-[10px] font-mono text-slate-500">0812-9988-7711</span>
+                <span className="text-[10px] font-mono text-slate-500">{user?.phone || '0812-9988-7711'}</span>
               </div>
             </button>
           </div>
@@ -164,6 +164,7 @@ export default function CustomerPortal() {
           <CustomerDashboard
             onOpenBooking={() => setIsBookingOpen(true)}
             onGoToGarasi={() => setActiveTab('garasi')}
+            refreshKey={refreshKey}
           />
         )}
         {activeTab === 'garasi' && (
