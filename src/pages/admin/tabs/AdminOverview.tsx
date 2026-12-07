@@ -12,10 +12,14 @@ export default function AdminOverview({ onNavigateTab }: AdminOverviewProps) {
   const [dateRange, setDateRange] = useState('Hari Ini: 24 Okt 2024');
   const [showDateDropdown, setShowDateDropdown] = useState(false);
   const [stats, setStats] = useState<any>(null);
+  const [liveRecent, setLiveRecent] = useState<any[]>([]);
+  const [liveWorkOrders, setLiveWorkOrders] = useState<any[]>([]);
 
   useEffect(() => {
     api.get('/admin/dashboard').then((res) => {
       if (res.data?.stats) setStats(res.data.stats);
+      if (Array.isArray(res.data?.recent_reservations)) setLiveRecent(res.data.recent_reservations);
+      if (Array.isArray(res.data?.active_work_orders)) setLiveWorkOrders(res.data.active_work_orders);
     }).catch((err) => {
       console.warn('Admin overview dashboard fetch warning:', err);
     });
@@ -68,7 +72,7 @@ export default function AdminOverview({ onNavigateTab }: AdminOverviewProps) {
 
   const currentChart = weeklyData[chartSegment];
 
-  const recentServices = [
+  const fallbackRecentServices = [
     {
       id: 1,
       wo: 'WO-2410-089',
@@ -116,16 +120,49 @@ export default function AdminOverview({ onNavigateTab }: AdminOverviewProps) {
     },
   ];
 
-  const bays = [
-    { id: 1, name: 'Bay 01', type: 'Hydraulic Lift', status: 'Dikerjakan', vehicle: 'Toyota Avanza', plate: 'B 1289 POK', mechanic: 'Rahmat S.', progress: 75 },
-    { id: 2, name: 'Bay 02', type: 'Hydraulic Lift', status: 'Dikerjakan', vehicle: 'Honda CR-V', plate: 'B 1945 ANS', mechanic: 'Aris P.', progress: 65 },
-    { id: 3, name: 'Bay 03', type: 'Quick Service Pit', status: 'Dikerjakan', vehicle: 'Pajero Sport', plate: 'D 1289 KBR', mechanic: 'Sugeng H.', progress: 40 },
-    { id: 4, name: 'Bay 04', type: 'General Bay', status: 'Inspeksi QC', vehicle: 'Toyota Yaris', plate: 'B 2024 ANS', mechanic: 'Dani K.', progress: 90 },
-    { id: 5, name: 'Bay 05', type: 'Spooring 3D Hunter', status: 'Dikerjakan', vehicle: 'Innova Reborn', plate: 'B 8821 TYU', mechanic: 'Hendra M.', progress: 50 },
-    { id: 6, name: 'Bay 06', type: 'AC & Kelistrikan', status: 'Inspeksi QC', vehicle: 'Daihatsu Terios', plate: 'B 3312 EWE', mechanic: 'Joko S.', progress: 95 },
-    { id: 7, name: 'Bay 07', type: 'Cuci & Serah Terima', status: 'Tersedia', vehicle: '-', plate: '-', mechanic: '-', progress: 0 },
-    { id: 8, name: 'Bay 08', type: 'Overhaul Heavy Pit', status: 'Tersedia', vehicle: '-', plate: '-', mechanic: '-', progress: 0 },
+  const recentServices =
+    liveRecent.length > 0
+      ? liveRecent.slice(0, 5).map((r: any) => ({
+          id: r.id,
+          wo: r.work_order ? `WO-${String(r.work_order.id).padStart(4, '0')}` : `RES-${String(r.id).padStart(4, '0')}`,
+          plate: r.license_plate || r.vehicle?.plate_number || 'B 1234 ANS',
+          vehicle: r.vehicle ? `${r.vehicle.brand} ${r.vehicle.model}` : (r.vehicle_type || 'Mobil'),
+          pic: r.mechanic?.name || 'Menunggu Mekanik',
+          cost: `Rp ${Number(r.total_price || 250000).toLocaleString('id-ID')}`,
+          time: `${(r.service_time || '09:00').slice(0, 5)} WIB`,
+        }))
+      : fallbackRecentServices;
+
+  const baseBays = [
+    { id: 1, name: 'Bay 01', pitKey: 'Pit 01', type: 'Hydraulic Lift', status: 'Tersedia', vehicle: '-', plate: '-', mechanic: '-', progress: 0 },
+    { id: 2, name: 'Bay 02', pitKey: 'Pit 02', type: 'Hydraulic Lift', status: 'Tersedia', vehicle: '-', plate: '-', mechanic: '-', progress: 0 },
+    { id: 3, name: 'Bay 03', pitKey: 'Pit 03', type: 'Quick Service Pit', status: 'Tersedia', vehicle: '-', plate: '-', mechanic: '-', progress: 0 },
+    { id: 4, name: 'Bay 04', pitKey: 'Pit 04', type: 'General Bay', status: 'Tersedia', vehicle: '-', plate: '-', mechanic: '-', progress: 0 },
+    { id: 5, name: 'Bay 05', pitKey: 'Pit 05', type: 'Spooring 3D Hunter', status: 'Tersedia', vehicle: '-', plate: '-', mechanic: '-', progress: 0 },
+    { id: 6, name: 'Bay 06', pitKey: 'Pit 06', type: 'AC & Kelistrikan', status: 'Tersedia', vehicle: '-', plate: '-', mechanic: '-', progress: 0 },
+    { id: 7, name: 'Bay 07', pitKey: 'Pit 07', type: 'Cuci & Serah Terima', status: 'Tersedia', vehicle: '-', plate: '-', mechanic: '-', progress: 0 },
+    { id: 8, name: 'Bay 08', pitKey: 'Pit 08', type: 'Overhaul Heavy Pit', status: 'Tersedia', vehicle: '-', plate: '-', mechanic: '-', progress: 0 },
   ];
+
+  const bays = baseBays.map((bay, idx) => {
+    const matchedWo =
+      liveWorkOrders.find((wo: any) => (wo.stall || '').toLowerCase().includes(bay.pitKey.toLowerCase())) ||
+      liveWorkOrders[idx];
+    if (matchedWo && liveWorkOrders.some((wo: any) => (wo.stall || '').toLowerCase().includes(bay.pitKey.toLowerCase())) ? (matchedWo.stall || '').toLowerCase().includes(bay.pitKey.toLowerCase()) : idx < liveWorkOrders.length) {
+      const res = matchedWo.reservation;
+      const veh = res?.vehicle;
+      const prog = matchedWo.progress ?? (matchedWo.status === 'on_progress' ? 60 : 20);
+      return {
+        ...bay,
+        status: prog >= 80 ? 'Inspeksi QC' : 'Dikerjakan',
+        vehicle: veh ? `${veh.brand} ${veh.model}` : (res?.vehicle_type || 'Unit Servis'),
+        plate: res?.license_plate || veh?.plate_number || 'B 1945 ANS',
+        mechanic: matchedWo.mechanic?.name || 'Teknisi Pit',
+        progress: prog,
+      };
+    }
+    return bay;
+  });
 
   return (
     <div className="p-6 lg:p-8 space-y-8 max-w-[1440px] mx-auto w-full animate-in fade-in duration-300">
