@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { PlusCircle, ShieldCheck } from 'lucide-react';
 import GarageSummaryBanner from '../components/vehicles/GarageSummaryBanner';
 import VehicleCard, { VehicleData } from '../components/vehicles/VehicleCard';
-import DigitalServiceBookModal from '../components/vehicles/DigitalServiceBookModal';
+import DigitalServiceBookModal, { VehicleBookDetails } from '../components/vehicles/DigitalServiceBookModal';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/api/client';
 
@@ -17,6 +17,7 @@ interface CustomerVehiclesProps {
 export default function CustomerVehicles({ onOpenAddVehicle, onOpenBooking, refreshKey }: CustomerVehiclesProps) {
   const { user } = useAuth();
   const [selectedBookVehicle, setSelectedBookVehicle] = useState<string | null>(null);
+  const [rawVehiclesMap, setRawVehiclesMap] = useState<Record<string, VehicleBookDetails>>({});
   const [vehicles, setVehicles] = useState<VehicleData[]>([
     {
       id: 'crv-1',
@@ -71,13 +72,29 @@ export default function CustomerVehicles({ onOpenAddVehicle, onOpenBooking, refr
   const loadVehicles = async () => {
     try {
       const res = await api.get(`/vehicles${user?.id ? `?user_id=${user.id}` : ''}`);
-      if (res.data?.vehicles && res.data.vehicles.length > 0) {
+      if (res.data?.success && Array.isArray(res.data.vehicles)) {
+        const bookMap: Record<string, VehicleBookDetails> = {};
         const mapped: VehicleData[] = res.data.vehicles.map((v: any) => {
           const isMotor = (v.vehicle_type || '').toLowerCase().includes('motor');
-          const hasActiveService = (v.reservations_count || 0) > 0;
+          const resList = Array.isArray(v.reservations) ? v.reservations : [];
+          const hasActiveService = resList.some((r: any) => ['pending', 'confirmed', 'in_progress'].includes(r.status));
+          const fullName = `${v.brand} ${v.model}`;
+
+          bookMap[fullName] = {
+            name: fullName,
+            chassisNumber: v.chassis_number,
+            engineNumber: v.engine_number,
+            logs: resList.map((r: any) => ({
+              date: r.service_date ? new Date(r.service_date).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Hari ini',
+              km: 'Tercatat',
+              service: r.service_type || 'Servis Berkala',
+              workshop: 'Bengkel Ansor — Terverifikasi POS',
+            })),
+          };
+
           return {
             id: String(v.id),
-            name: `${v.brand} ${v.model}`,
+            name: fullName,
             subTitle: `${v.release_year || 2023} • ${v.color || 'Hitam Metalik'}`,
             category: v.vehicle_type || (isMotor ? 'Motor Harian' : 'Mobil Pribadi'),
             plate: v.plate_number,
@@ -88,12 +105,13 @@ export default function CustomerVehicles({ onOpenAddVehicle, onOpenBooking, refr
               label: hasActiveService ? 'Pit Stall Aktif' : 'Siap Jalan',
               variant: hasActiveService ? 'active' : 'ready',
             },
-            odometer: '32.500 KM',
-            lastService: 'Buku Servis Digital Terverifikasi',
-            taxExpiry: 'Berakhir 2026',
+            odometer: 'Terpantau',
+            lastService: resList[0]?.service_type || 'Buku Servis Digital Terverifikasi',
+            taxExpiry: 'Aktif',
             statusNote: 'Kondisi Mesin Prima',
           };
         });
+        setRawVehiclesMap(bookMap);
         setVehicles(mapped);
       }
     } catch (err) {
@@ -147,8 +165,8 @@ export default function CustomerVehicles({ onOpenAddVehicle, onOpenBooking, refr
         {/* Telemetry Strip Banner */}
         <GarageSummaryBanner
           totalUnits={vehicleList.length}
-          readyCount={2}
-          inServiceCount={1}
+          readyCount={vehicleList.filter((v) => v.statusBadge.variant === 'ready').length}
+          inServiceCount={vehicleList.filter((v) => v.statusBadge.variant === 'active').length}
         />
 
         {/* Grid Daftar Kendaraan */}
@@ -167,6 +185,7 @@ export default function CustomerVehicles({ onOpenAddVehicle, onOpenBooking, refr
       {/* Detail Buku Servis Digital Modal */}
       <DigitalServiceBookModal
         vehicleName={selectedBookVehicle}
+        vehicleDetail={selectedBookVehicle ? rawVehiclesMap[selectedBookVehicle] : null}
         onClose={() => setSelectedBookVehicle(null)}
       />
     </div>
