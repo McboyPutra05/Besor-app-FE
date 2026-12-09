@@ -24,10 +24,16 @@ export default function CustomerPortal() {
   const { user, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<'dashboard' | 'garasi' | 'riwayat' | 'profil'>('dashboard');
   const [isBookingOpen, setIsBookingOpen] = useState(false);
+  const [bookingPromoCode, setBookingPromoCode] = useState('');
   const [isAddVehicleOpen, setIsAddVehicleOpen] = useState(false);
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
   const [isEmergencyOpen, setIsEmergencyOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+
+  const handleOpenBooking = (promoCode = '') => {
+    setBookingPromoCode(promoCode);
+    setIsBookingOpen(true);
+  };
 
   const handleDataRefresh = () => {
     setRefreshKey((k) => k + 1);
@@ -115,7 +121,7 @@ export default function CustomerPortal() {
             {/* Booking Action Button */}
             <Button
               type="button"
-              onClick={() => setIsBookingOpen(true)}
+              onClick={() => handleOpenBooking()}
               className="h-10 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 hover:scale-[1.02] active:scale-[0.98] transition-all gap-1.5"
             >
               <PlusCircle className="w-4 h-4" />
@@ -137,21 +143,21 @@ export default function CustomerPortal() {
             >
               <Avatar className="w-8 h-8 sm:w-9 sm:h-9 border border-blue-500/20 shadow-2xs">
                 <AvatarFallback className="bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold text-xs">
-                  {(user?.name || 'Dimas Ansori').slice(0, 2).toUpperCase()}
+                  {(user?.name || 'PL').slice(0, 2).toUpperCase()}
                 </AvatarFallback>
               </Avatar>
 
               <div className="hidden sm:flex flex-col text-left">
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-bold text-slate-900 leading-tight">
-                    {user?.name || 'Dimas Ansori'}
+                    {user?.name || 'Pelanggan'}
                   </span>
-                  <Badge variant="outline" className="px-1.5 py-0 text-[9px] uppercase font-bold tracking-wider bg-amber-50 text-amber-800 border-amber-300 gap-0.5">
-                    <Star className="w-2.5 h-2.5 fill-amber-500 text-amber-500" />
-                    Gold
+                  <Badge variant="outline" className="px-1.5 py-0 text-[9px] uppercase font-bold tracking-wider bg-blue-50 text-blue-700 border-blue-200 gap-0.5">
+                    <Star className="w-2.5 h-2.5 fill-blue-500 text-blue-500" />
+                    Member
                   </Badge>
                 </div>
-                <span className="text-[10px] font-mono text-slate-500">{user?.phone || '0812-9988-7711'}</span>
+                <span className="text-[10px] font-mono text-slate-500">{user?.phone || user?.email || '-'}</span>
               </div>
             </button>
           </div>
@@ -162,7 +168,7 @@ export default function CustomerPortal() {
       <main className="w-full flex-1">
         {activeTab === 'dashboard' && (
           <CustomerDashboard
-            onOpenBooking={() => setIsBookingOpen(true)}
+            onOpenBooking={handleOpenBooking}
             onGoToGarasi={() => setActiveTab('garasi')}
             refreshKey={refreshKey}
           />
@@ -170,13 +176,16 @@ export default function CustomerPortal() {
         {activeTab === 'garasi' && (
           <CustomerVehicles
             onOpenAddVehicle={() => setIsAddVehicleOpen(true)}
-            onOpenBooking={() => setIsBookingOpen(true)}
+            onOpenBooking={() => handleOpenBooking()}
             refreshKey={refreshKey}
           />
         )}
         {activeTab === 'riwayat' && <CustomerHistory refreshKey={refreshKey} />}
         {activeTab === 'profil' && (
-          <CustomerProfile onLogout={() => setIsLogoutConfirmOpen(true)} />
+          <CustomerProfile
+            onLogout={() => setIsLogoutConfirmOpen(true)}
+            onUsePromo={(code) => handleOpenBooking(code)}
+          />
         )}
       </main>
 
@@ -202,8 +211,12 @@ export default function CustomerPortal() {
       {/* Modals & Dialogs */}
       <BookingServiceModal
         isOpen={isBookingOpen}
-        onClose={() => setIsBookingOpen(false)}
+        onClose={() => {
+          setIsBookingOpen(false);
+          setBookingPromoCode('');
+        }}
         onSuccess={handleDataRefresh}
+        initialPromoCode={bookingPromoCode}
       />
       <AddVehicleModal
         isOpen={isAddVehicleOpen}
