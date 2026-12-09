@@ -46,7 +46,10 @@ export default function CustomDropdown({
 }: CustomDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [openUpward, setOpenUpward] = useState(false);
+  const [maxListHeight, setMaxListHeight] = useState(240);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const triggerWrapperRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // Normalize options to object form
@@ -118,6 +121,43 @@ export default function CustomDropdown({
       )
     : normalizedOptions;
 
+  const handleToggleOpen = () => {
+    if (disabled) return;
+    if (!isOpen && triggerWrapperRef.current) {
+      const rect = triggerWrapperRef.current.getBoundingClientRect();
+      let bottomLimit = window.innerHeight;
+      let topLimit = 0;
+
+      let parent = triggerWrapperRef.current.parentElement;
+      while (parent && parent !== document.body) {
+        const style = window.getComputedStyle(parent);
+        if (
+          style.overflow === 'hidden' ||
+          style.overflowY === 'hidden' ||
+          style.overflowY === 'auto' ||
+          style.overflowY === 'scroll'
+        ) {
+          const pRect = parent.getBoundingClientRect();
+          bottomLimit = Math.min(bottomLimit, pRect.bottom);
+          topLimit = Math.max(topLimit, pRect.top);
+          break;
+        }
+        parent = parent.parentElement;
+      }
+
+      const spaceBelow = bottomLimit - rect.bottom;
+      const spaceAbove = rect.top - topLimit;
+      const estimatedMenuHeight = searchable ? 250 : 210;
+      const shouldOpenUp = spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow;
+
+      setOpenUpward(shouldOpenUp);
+      const availableSpace = shouldOpenUp ? spaceAbove : spaceBelow;
+      const searchHeaderOffset = searchable ? 64 : 16;
+      setMaxListHeight(Math.max(130, Math.min(240, availableSpace - searchHeaderOffset)));
+    }
+    setIsOpen((prev) => !prev);
+  };
+
   const handleSelect = (opt: DropdownOption) => {
     if (opt.disabled) return;
     onChange(String(opt.value));
@@ -138,61 +178,67 @@ export default function CustomDropdown({
         </label>
       )}
 
-      {/* Trigger Button (Frame Kepala Dropdown) */}
-      <button
-        type="button"
-        id={id}
-        disabled={disabled}
-        onClick={() => !disabled && setIsOpen((prev) => !prev)}
-        className={`w-full text-left text-xs font-semibold px-3.5 py-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 cursor-pointer shadow-2xs select-none ${
-          disabled
-            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
-            : isOpen
-            ? `bg-white ${colors.activeBorder}`
-            : 'bg-white border-slate-200 hover:border-slate-300 text-slate-800'
-        } ${triggerClassName}`}
-        aria-haspopup="listbox"
-        aria-expanded={isOpen}
-      >
-        <div className="flex items-center gap-2 truncate">
-          {selectedOption?.icon && (
-            <span className="shrink-0">{selectedOption.icon}</span>
-          )}
-          <span className={`truncate ${!selectedOption ? 'text-slate-400 font-normal' : 'text-slate-800'}`}>
-            {selectedOption ? selectedOption.label : placeholder}
-          </span>
-        </div>
-
-        <ChevronDown
-          className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
-            isOpen ? 'rotate-180 text-slate-700' : ''
-          }`}
-        />
-      </button>
-
-      {/* Popup Menu (Menyatu Sesuai Frame Kepala Dropdown) */}
-      {isOpen && (
-        <div
-          className={`absolute left-0 right-0 mt-1.5 z-50 bg-white border border-slate-200 rounded-xl shadow-xl shadow-slate-900/10 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150 ${menuClassName}`}
-          role="listbox"
+      <div className="relative w-full" ref={triggerWrapperRef}>
+        {/* Trigger Button (Frame Kepala Dropdown) */}
+        <button
+          type="button"
+          id={id}
+          disabled={disabled}
+          onClick={handleToggleOpen}
+          className={`w-full text-left text-xs font-semibold px-3.5 py-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 cursor-pointer shadow-2xs select-none ${
+            disabled
+              ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+              : isOpen
+              ? `bg-white ${colors.activeBorder}`
+              : 'bg-white border-slate-200 hover:border-slate-300 text-slate-800'
+          } ${triggerClassName}`}
+          aria-haspopup="listbox"
+          aria-expanded={isOpen}
         >
-          {searchable && (
-            <div className="p-2 border-b border-slate-100 bg-slate-50/70">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari opsi..."
-                  className="w-full text-xs pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500"
-                />
-              </div>
-            </div>
-          )}
+          <div className="flex items-center gap-2 truncate">
+            {selectedOption?.icon && (
+              <span className="shrink-0">{selectedOption.icon}</span>
+            )}
+            <span className={`truncate ${!selectedOption ? 'text-slate-400 font-normal' : 'text-slate-800'}`}>
+              {selectedOption ? selectedOption.label : placeholder}
+            </span>
+          </div>
 
-          <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
+          <ChevronDown
+            className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+              isOpen ? 'rotate-180 text-slate-700' : ''
+            }`}
+          />
+        </button>
+
+        {/* Popup Menu (Menyatu Sesuai Frame Kepala Dropdown) */}
+        {isOpen && (
+          <div
+            className={`absolute left-0 right-0 z-50 bg-white border border-slate-200 rounded-xl shadow-2xl shadow-slate-900/15 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150 ${
+              openUpward ? 'bottom-full mb-1.5 origin-bottom' : 'top-full mt-1.5 origin-top'
+            } ${menuClassName}`}
+            role="listbox"
+          >
+            {searchable && (
+              <div className="p-2 border-b border-slate-100 bg-slate-50/70">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari opsi..."
+                    className="w-full text-xs pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div
+              className="overflow-y-auto p-1.5 space-y-0.5"
+              style={{ maxHeight: `${maxListHeight}px` }}
+            >
             {filteredOptions.length === 0 ? (
               <div className="px-3 py-4 text-center text-xs text-slate-400">
                 Tidak ada opsi ditemukan
@@ -235,9 +281,10 @@ export default function CustomDropdown({
                 );
               })
             )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
