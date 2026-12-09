@@ -89,11 +89,21 @@ export default function AdminInventory() {
       if (res.data?.inventory && res.data.inventory.length > 0) {
         const mapped: InventoryItemData[] = res.data.inventory.map((it: any) => {
           let category = 'umum';
+          let rackLocation = 'Rak E-01 (Umum)';
           const nameLower = (it.name || '').toLowerCase();
-          if (nameLower.includes('oli') || nameLower.includes('fluid')) category = 'oli';
-          else if (nameLower.includes('filter')) category = 'filter';
-          else if (nameLower.includes('rem') || nameLower.includes('brake')) category = 'rem';
-          else if (nameLower.includes('busi') || nameLower.includes('aki') || nameLower.includes('lampu')) category = 'kelistrikan';
+          if (nameLower.includes('oli') || nameLower.includes('fluid')) {
+            category = 'oli';
+            rackLocation = 'Rak A-01 (Gudang Fluida)';
+          } else if (nameLower.includes('filter')) {
+            category = 'filter';
+            rackLocation = 'Rak B-03 (Filter)';
+          } else if (nameLower.includes('rem') || nameLower.includes('brake') || nameLower.includes('kampas')) {
+            category = 'rem';
+            rackLocation = 'Rak C-02 (Sistem Rem)';
+          } else if (nameLower.includes('busi') || nameLower.includes('aki') || nameLower.includes('lampu')) {
+            category = 'kelistrikan';
+            rackLocation = 'Rak D-01 (Ignition)';
+          }
 
           const buyPriceFormatted = `Rp ${Number(it.buy_price || 0).toLocaleString('id-ID')}`;
           const sellPriceFormatted = `Rp ${Number(it.sell_price || 0).toLocaleString('id-ID')}`;
@@ -104,7 +114,7 @@ export default function AdminInventory() {
             name: it.name,
             brand: 'Original Equipment Part',
             category,
-            location: `Rak ${it.unit || 'A'}-01`,
+            location: rackLocation,
             stock: Number(it.stock) || 0,
             minStock: Number(it.min_stock) || 5,
             costPrice: buyPriceFormatted,
@@ -126,8 +136,15 @@ export default function AdminInventory() {
   }, []);
 
   const handleRestockSuccess = async (sku: string, addedQty: number, supplier: string) => {
+    let updatedStockFromServer: number | null = null;
     try {
-      await api.post(`/admin/inventory/${sku}/restock`, { added_qty: addedQty, supplier });
+      const res = await api.post(`/admin/inventory/${encodeURIComponent(sku)}/restock`, {
+        added_qty: addedQty,
+        supplier,
+      });
+      if (res.data?.item && typeof res.data.item.stock === 'number') {
+        updatedStockFromServer = res.data.item.stock;
+      }
     } catch (err) {
       console.warn('Backend restock error, updating local state:', err);
     }
@@ -135,7 +152,7 @@ export default function AdminInventory() {
     setItems((prev) =>
       prev.map((it) => {
         if (it.sku === sku) {
-          const newStock = it.stock + addedQty;
+          const newStock = updatedStockFromServer ?? it.stock + addedQty;
           return {
             ...it,
             stock: newStock,
