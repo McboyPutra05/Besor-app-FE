@@ -10,20 +10,20 @@ import api from '@/api/client';
 
 export default function ProfileDetailsCard() {
   const { user, loginUser, showNotification } = useAuth();
-  const [name, setName] = useState(user?.name || 'Dimas Ansori');
-  const [email, setEmail] = useState(user?.email || 'customer@bengkel.com');
-  const [phone, setPhone] = useState(user?.phone || '0812-9988-7711');
-  const [birthDate, setBirthDate] = useState(user?.birth_date || '1990-05-14');
-  const [address, setAddress] = useState(user?.address || 'Jl. Margonda Raya No. 45, Beji, Kota Depok');
+  const [name, setName] = useState(user?.name || '');
+  const [email, setEmail] = useState(user?.email || '');
+  const [phone, setPhone] = useState(user?.phone || '');
+  const [birthDate, setBirthDate] = useState(user?.birth_date || '');
+  const [address, setAddress] = useState(user?.address || '');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (user) {
-      if (user.name) setName(user.name);
-      if (user.email) setEmail(user.email);
-      if (user.phone) setPhone(user.phone);
-      if (user.birth_date) setBirthDate(user.birth_date);
-      if (user.address) setAddress(user.address);
+      setName(user.name || '');
+      setEmail(user.email || '');
+      setPhone(user.phone || '');
+      setBirthDate(user.birth_date || '');
+      setAddress(user.address || '');
     }
   }, [user]);
 
