@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { Badge } from '@/components/ui/badge';
 import HistoryStatsCards from '../components/history/HistoryStatsCards';
@@ -12,158 +12,158 @@ interface CustomerHistoryProps {
   refreshKey?: number;
 }
 
+interface ExtendedServiceRecord extends ServiceRecord {
+  numericCost: number;
+}
+
 export default function CustomerHistory({ refreshKey }: CustomerHistoryProps = {}) {
   const { user, showNotification } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
-  const [vehicleFilter, setVehicleFilter] = useState('all');
   const [selectedInvoice, setSelectedInvoice] = useState<ServiceRecord | null>(null);
   const [selectedReview, setSelectedReview] = useState<ServiceRecord | null>(null);
-
-  const initialRecords: ServiceRecord[] = [
-    {
-      id: 1,
-      date: '24 Okt 2024',
-      time: '09:15 WIB',
-      code: 'WO-2024-8942',
-      mechanic: 'Bay 02 - Aris P.',
-      vehicle: 'Honda CR-V',
-      plate: 'B 1945 ANS',
-      vehicleKey: 'crv',
-      serviceTitle: 'Servis Berkala 40.000 KM + Tune Up & Flush Minyak Rem',
-      parts: ['Oli Honda E-Pro 0W-20', 'Brake Fluid DOT 4', 'Busi Iridium x4'],
-      cost: 'Rp 1.070.000',
-      costNote: 'Estimasi Tagihan',
-      status: 'Proses Pengerjaan',
-      statusType: 'process',
-      isFinalInvoice: false,
-    },
-    {
-      id: 2,
-      date: '15 Jul 2024',
-      time: '14:02 WIB',
-      code: 'INV-BKL-2024-0582',
-      mechanic: 'Bay 04 - Dani K.',
-      vehicle: 'Toyota Yaris Cross',
-      plate: 'B 2024 ANS',
-      vehicleKey: 'yaris',
-      serviceTitle: 'Ganti Oli Mesin Sintetik + Filter Oli & Cek Baterai Hybrid',
-      parts: ['TMO 0W-16 Hybrid', 'Filter Oli OEM Toyota', 'Scanner Diagnostic OBD-II'],
-      cost: 'Rp 780.000',
-      costNote: 'Lunas via QRIS',
-      status: 'Selesai & Lunas',
-      statusType: 'done',
-      isFinalInvoice: true,
-    },
-    {
-      id: 3,
-      date: '04 Mei 2024',
-      time: '11:30 WIB',
-      code: 'INV-BKL-2024-0391',
-      mechanic: 'Bay 01 - Rahmat S.',
-      vehicle: 'Honda CR-V',
-      plate: 'B 1945 ANS',
-      vehicleKey: 'crv',
-      serviceTitle: 'Spooring 3D & Balancing 4 Roda + Rotasi Ban',
-      parts: ['Kalibrasi Sensor Kemudi', 'Timbal Balancing 40gr'],
-      cost: 'Rp 350.000',
-      costNote: 'Lunas Debit BCA',
-      status: 'Selesai & Lunas',
-      statusType: 'done',
-      isFinalInvoice: true,
-    },
-    {
-      id: 4,
-      date: '12 Feb 2024',
-      time: '16:15 WIB',
-      code: 'INV-BKL-2024-0120',
-      mechanic: 'Bay Roda 2 - Hendra',
-      vehicle: 'Yamaha NMAX',
-      plate: 'B 4821 KLO',
-      vehicleKey: 'nmax',
-      serviceTitle: 'Servis Injeksi, Ganti Vanbelt & Roller CVT',
-      parts: ['V-Belt Kit Yamaha OEM', 'Roller Weight 11gr', 'Pembersih Throttle Body'],
-      cost: 'Rp 425.000',
-      costNote: 'Lunas Tunai',
-      status: 'Selesai & Lunas',
-      statusType: 'done',
-      isFinalInvoice: true,
-    },
-    {
-      id: 5,
-      date: '18 Nov 2023',
-      time: '10:45 WIB',
-      code: 'INV-BKL-2023-0943',
-      mechanic: 'Bay 02 - Aris P.',
-      vehicle: 'Honda CR-V',
-      plate: 'B 1945 ANS',
-      vehicleKey: 'crv',
-      serviceTitle: 'Ganti Kampas Rem Depan OEM & Bubut Rotor Cakram',
-      parts: ['Kampas Nissin Honda Genuine', 'Resurface 2x Rotor Depan'],
-      cost: 'Rp 1.450.000',
-      costNote: 'Lunas Transfer Bank',
-      status: 'Selesai & Lunas',
-      statusType: 'done',
-      isFinalInvoice: true,
-    },
-  ];
-
-  const [allRecords, setAllRecords] = useState<ServiceRecord[]>(initialRecords);
+  const [allRecords, setAllRecords] = useState<ExtendedServiceRecord[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const loadHistory = async () => {
+      setLoading(true);
       try {
         const res = await api.get(`/customer/reservations${user?.id ? `?user_id=${user.id}` : ''}`);
         if (res.data?.success && Array.isArray(res.data.reservations)) {
-          const mapped: ServiceRecord[] = res.data.reservations.map((r: any) => {
+          const mapped: ExtendedServiceRecord[] = res.data.reservations.map((r: any) => {
             const isCompleted = r.status === 'completed';
+            const isCancelled = r.status === 'cancelled';
             const vName = r.vehicle ? `${r.vehicle.brand} ${r.vehicle.model}` : (r.vehicle_type || 'Kendaraan');
-            const partsList = r.work_order?.items?.map((it: any) => it.inventory?.name || 'Komponen Suku Cadang') || ['Paket Jasa Servis Terpadu'];
+            const partsList =
+              r.work_order?.items?.length > 0
+                ? r.work_order.items.map((it: any) => it.inventory?.name || 'Komponen Suku Cadang')
+                : [r.service_type || 'Jasa Servis'];
+            const numericCost = Number(r.payment?.total ?? r.total_price ?? 0);
+
+            const statusLabel = isCompleted
+              ? 'Selesai & Lunas'
+              : isCancelled
+              ? 'Dibatalkan'
+              : r.status === 'in_progress'
+              ? 'Proses Pengerjaan'
+              : r.status === 'confirmed'
+              ? 'Terkonfirmasi'
+              : 'Menunggu Konfirmasi';
 
             return {
               id: r.id,
-              date: r.service_date ? new Date(r.service_date).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Hari Ini',
+              date: r.service_date
+                ? new Date(r.service_date).toLocaleDateString('id-ID', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                  })
+                : '-',
               time: `${(r.service_time || '09:00').slice(0, 5)} WIB`,
-              code: r.payment ? `INV-BKL-${String(r.id).padStart(4, '0')}` : `WO-2024-${String(r.id).padStart(4, '0')}`,
-              mechanic: r.mechanic ? `Bay 02 - ${r.mechanic.name}` : 'Front Desk Dispatcher',
+              code: r.payment
+                ? `INV-BKL-${String(r.payment.id).padStart(4, '0')}`
+                : `WO-${String(r.id).padStart(4, '0')}`,
+              mechanic: r.mechanic ? r.mechanic.name : 'Menunggu Penugasan',
               vehicle: vName,
-              plate: r.license_plate || r.vehicle?.plate_number || 'B 1945 ANS',
-              vehicleKey: vName.toLowerCase().includes('cr-v') ? 'crv' : (vName.toLowerCase().includes('yaris') ? 'yaris' : 'nmax'),
-              serviceTitle: r.service_type || 'Servis Berkala & Tune Up',
+              plate: r.license_plate || r.vehicle?.plate_number || '-',
+              vehicleKey: (r.license_plate || vName).toLowerCase(),
+              serviceTitle: r.service_type || 'Servis Berkala',
               parts: partsList,
-              cost: `Rp ${Number(r.total_price || 350000).toLocaleString('id-ID')}`,
-              costNote: isCompleted ? 'Lunas Terverifikasi' : 'Estimasi Tagihan',
-              status: isCompleted ? 'Selesai & Lunas' : 'Proses Pengerjaan',
+              cost: `Rp ${numericCost.toLocaleString('id-ID')}`,
+              numericCost,
+              costNote: isCompleted
+                ? r.payment?.status === 'paid'
+                  ? 'Lunas Terverifikasi'
+                  : 'Menunggu Pelunasan'
+                : isCancelled
+                ? 'Dibatalkan'
+                : 'Estimasi Tagihan',
+              status: statusLabel,
               statusType: isCompleted ? 'done' : 'process',
               isFinalInvoice: isCompleted,
             };
           });
           setAllRecords(mapped);
+        } else {
+          setAllRecords([]);
         }
       } catch (err) {
-        console.warn('Could not fetch reservations history, keeping fallback cache:', err);
+        console.error('Gagal memuat riwayat servis:', err);
+        setAllRecords([]);
+      } finally {
+        setLoading(false);
       }
     };
 
     loadHistory();
-  }, [user, refreshKey]);
+  }, [user?.id, refreshKey]);
 
-  const handleExportPdf = () => {
-    showNotification('Menyiapkan berkas rangkuman riwayat servis berkala dalam format PDF...', 'info');
+  const filteredRecords = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return allRecords;
+
+    return allRecords.filter(
+      (rec) =>
+        rec.code.toLowerCase().includes(q) ||
+        rec.serviceTitle.toLowerCase().includes(q) ||
+        rec.vehicle.toLowerCase().includes(q) ||
+        rec.plate.toLowerCase().includes(q) ||
+        rec.mechanic.toLowerCase().includes(q) ||
+        rec.status.toLowerCase().includes(q) ||
+        rec.parts.some((p) => p.toLowerCase().includes(q))
+    );
+  }, [allRecords, searchQuery]);
+
+  const stats = useMemo(() => {
+    const uniqueVehicles = Array.from(
+      new Set(allRecords.map((r) => (r.plate !== '-' ? r.plate : r.vehicle)))
+    );
+    const totalSpentValue = allRecords.reduce((acc, r) => acc + r.numericCost, 0);
+    const completedCount = allRecords.filter((r) => r.isFinalInvoice).length;
+    return {
+      totalVisits: allRecords.length,
+      totalVehicles: uniqueVehicles.length,
+      vehicleSummary:
+        uniqueVehicles.length > 0 ? uniqueVehicles.slice(0, 3).join(', ') : 'Belum ada kendaraan tercatat',
+      totalSpent: `Rp ${totalSpentValue.toLocaleString('id-ID')}`,
+      activeWarranty: `${completedCount} Servis Selesai`,
+    };
+  }, [allRecords]);
+
+  const handleExportCsv = () => {
+    if (filteredRecords.length === 0) {
+      showNotification('Belum ada data riwayat servis untuk diekspor.', 'info');
+      return;
+    }
+
+    const header = ['Kode', 'Tanggal', 'Kendaraan', 'Plat Nomor', 'Layanan', 'Mekanik', 'Biaya', 'Status'];
+    const rows = filteredRecords.map((r) => [
+      r.code,
+      `${r.date} ${r.time}`,
+      r.vehicle,
+      r.plate,
+      r.serviceTitle,
+      r.mechanic,
+      r.cost,
+      r.status,
+    ]);
+    const csvContent = [header, ...rows]
+      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'riwayat-servis-bengkel-ansor.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+    showNotification(`Rekap ${filteredRecords.length} transaksi riwayat servis berhasil diunduh.`, 'success');
   };
-
-  const filteredRecords = allRecords.filter((rec) => {
-    const matchesSearch =
-      rec.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      rec.serviceTitle.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      rec.plate.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesVehicle = vehicleFilter === 'all' || rec.vehicleKey === vehicleFilter;
-    return matchesSearch && matchesVehicle;
-  });
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-in fade-in duration-300">
       <div className="flex flex-col w-full">
-        {/* Header */}
         <div className="flex flex-col gap-1.5 mb-8">
           <div className="flex items-center gap-2">
             <Badge className="bg-blue-50 text-blue-700 border-blue-200/80 text-xs font-bold uppercase tracking-wider px-3 py-1 shadow-2xs">
@@ -178,27 +178,36 @@ export default function CustomerHistory({ refreshKey }: CustomerHistoryProps = {
           </p>
         </div>
 
-        {/* Top Summary Cards */}
-        <HistoryStatsCards />
+        <HistoryStatsCards
+          totalVisits={stats.totalVisits}
+          totalVehicles={stats.totalVehicles}
+          vehicleSummary={stats.vehicleSummary}
+          totalSpent={stats.totalSpent}
+          activeWarranty={stats.activeWarranty}
+        />
 
-        {/* Filter Bar */}
         <HistoryFilterBar
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
-          vehicleFilter={vehicleFilter}
-          onVehicleFilterChange={setVehicleFilter}
-          onExportPdf={handleExportPdf}
+          onResetFilter={() => setSearchQuery('')}
+          onExportPdf={handleExportCsv}
+          totalCount={allRecords.length}
+          filteredCount={filteredRecords.length}
         />
 
-        {/* Table of Records */}
-        <HistoryTable
-          records={filteredRecords}
-          onViewInvoice={(record) => setSelectedInvoice(record)}
-          onReviewService={(record) => setSelectedReview(record)}
-        />
+        {loading ? (
+          <div className="p-12 text-center bg-white rounded-3xl border border-slate-200 text-xs font-semibold text-slate-500">
+            Memuat riwayat servis Anda...
+          </div>
+        ) : (
+          <HistoryTable
+            records={filteredRecords}
+            onViewInvoice={(record) => setSelectedInvoice(record)}
+            onReviewService={(record) => setSelectedReview(record)}
+          />
+        )}
       </div>
 
-      {/* Modals */}
       <InvoiceDetailModal
         record={selectedInvoice}
         onClose={() => setSelectedInvoice(null)}
